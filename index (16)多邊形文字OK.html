@@ -1,0 +1,2411 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>互動式工區工程面積與 PM₁₀ 計算式</title>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --surface: #ffffff;
+            --surface-2: #f8fafc;
+            --border: #e2e8f0;
+            --border-2: #cbd5e1;
+            --text: #0f172a;
+            --text-2: #475569;
+            --text-3: #94a3b8;
+            --primary: #059669;
+            --primary-hover: #047857;
+            --primary-soft: #ecfdf5;
+            --danger: #dc2626;
+            --warning: #d97706;
+            --info: #0284c7;
+            --violet: #7c3aed;
+            --pink: #db2777;
+            --radius-sm: 6px;
+            --radius: 10px;
+            --radius-lg: 14px;
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+            --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 40px 20px 80px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+            color: var(--text);
+            background: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            -webkit-font-smoothing: antialiased;
+            min-height: 100vh;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        h2 {
+            margin: 0 0 24px;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            color: var(--text);
+        }
+
+        /* === Canvas 區域 === */
+        .canvas-container {
+            position: relative;
+            background: #0f172a;
+            border: 1px solid var(--border-2);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            box-shadow: var(--shadow);
+            max-width: 96vw;
+        }
+
+        canvas {
+            display: block;
+            cursor: crosshair;
+            position: relative;
+            z-index: 1;
+        }
+
+        #bg-image {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            object-fit: fill;
+            opacity: 0.95;
+            pointer-events: none;
+            z-index: 0;
+            display: none;
+        }
+
+        .status-bar {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 2;
+            max-width: calc(100% - 24px);
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #e2e8f0;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: var(--radius-sm);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            pointer-events: none;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* === 邊長設定浮動框（淺色） === */
+        .edge-selector {
+            position: absolute;
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+            min-width: 260px;
+            padding: 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: 0 10px 40px rgba(15, 23, 42, 0.15);
+            z-index: 100;
+            color: var(--text);
+        }
+
+        .edge-selector select {
+            width: 100%;
+            padding: 9px 32px 9px 11px;
+            font-family: inherit;
+            font-size: 13.5px;
+            color: var(--text);
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            background-color: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            outline: none;
+            background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            background-size: 14px;
+        }
+        .edge-selector select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+        .edit-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 13px;
+            color: var(--text-2);
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+        }
+
+        .edit-row input[type="color"] {
+            width: 44px;
+            height: 28px;
+            padding: 2px;
+            cursor: pointer;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+
+        .edit-row input[type="number"] {
+            width: 90px;
+            padding: 7px 10px;
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-size: 13.5px;
+            font-weight: 600;
+            text-align: right;
+            color: var(--text);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            outline: none;
+        }
+        .edit-row input[type="number"]:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .edge-selector button {
+            flex: 1;
+            padding: 9px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            border: none;
+        }
+
+        #applyChangesBtn {
+            background: var(--primary);
+            color: #fff;
+        }
+        #applyChangesBtn:hover { background: var(--primary-hover); }
+
+        .edge-selector button.cancel-btn {
+            background: var(--surface-2);
+            color: var(--text-2);
+            border: 1px solid var(--border);
+        }
+        .edge-selector button.cancel-btn:hover { background: var(--border); }
+
+        /* === 工具列 === */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: center;
+            margin-top: 20px;
+            padding: 14px 18px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+        }
+
+        button, .file-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 8px 14px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            color: #fff;
+            cursor: pointer;
+            border: none;
+            border-radius: var(--radius-sm);
+            transition: filter 0.15s;
+            white-space: nowrap;
+        }
+        button:hover, .file-btn:hover { filter: brightness(0.94); }
+
+        /* 修正：移除 button. 前綴，讓 label 也能吃到背景色 */
+        .export-btn { background: var(--pink); }
+        .save-btn { background: var(--info); }
+        .load-btn { background: var(--violet); }
+        .bg-btn { background: var(--primary); }
+        .undo-btn { background: var(--warning); }
+        .clear-btn { background: var(--danger); }
+        .bg-btn.gray-btn { background: var(--text-3); }
+        .bg-btn.gray-btn:hover { filter: brightness(0.9); }
+
+        #bgUpload, #projectUpload { display: none; }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 12px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+        .slider-container input[type="range"] {
+            width: 90px;
+            height: 4px;
+            appearance: none;
+            -webkit-appearance: none;
+            background: var(--border-2);
+            border-radius: 2px;
+            outline: none;
+            cursor: pointer;
+        }
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+        }
+        .slider-container input[type="range"]::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--primary);
+            border: none;
+            cursor: pointer;
+        }
+
+        #symbolStyleSelect, #status18mSelect {
+            padding: 7px 28px 7px 11px;
+            font-family: inherit;
+            font-size: 13px;
+            color: var(--text);
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            background-color: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            outline: none;
+            background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 8px center;
+            background-size: 14px;
+        }
+
+        /* === 面板 === */
+        .report-container,
+        .pm10-container,
+        .text-preview-container {
+            width: 900px;
+            max-width: 100%;
+            margin-top: 20px;
+            padding: 24px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .pm10-container.bare {
+            padding: 0;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+        }
+
+        /* === 報表 === */
+        .report-title {
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            font-size: 15px;
+            font-weight: 700;
+            text-align: center;
+            letter-spacing: 1px;
+            color: var(--text);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .edge-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 20px;
+            padding: 12px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+
+        .edge-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 8px 12px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+
+        .edge-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .edge-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 26px;
+            height: 26px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #fff;
+            background: var(--primary);
+            border-radius: var(--radius-sm);
+        }
+
+        .name-input {
+            flex: 1;
+            width: 100%;
+            min-width: 0;
+            padding: 6px 8px;
+            font-family: inherit;
+            font-size: 13.5px;
+            color: var(--text);
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: var(--radius-sm);
+        }
+        .name-input:hover { background: var(--surface-2); }
+        .name-input:focus { outline: none; background: var(--surface-2); border-color: var(--primary); }
+
+        .edge-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+        .length-input {
+            width: 80px;
+            padding: 6px 10px;
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-size: 13.5px;
+            font-weight: 600;
+            text-align: right;
+            color: var(--text);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+        .length-input:focus { outline: none; border-color: var(--primary); }
+
+        /* === 算式 === */
+        .formula-section {
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .formula-block { margin-bottom: 12px; }
+
+        .formula-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-2);
+        }
+        .formula-title::before {
+            content: '';
+            width: 3px;
+            height: 12px;
+            background: var(--primary);
+            border-radius: 2px;
+        }
+
+        .formula-line {
+            padding: 10px 14px;
+            margin-bottom: 6px;
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-size: 14.5px;
+            color: var(--text);
+            word-wrap: break-word;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--primary);
+            border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        }
+        .formula-line .symbol-large {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .formula-total {
+            padding: 12px 14px;
+            margin-top: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-left: 3px solid var(--warning);
+            border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        }
+        .formula-total span {
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--warning);
+        }
+
+        .percent-line {
+            padding: 4px 10px;
+            margin-bottom: 4px;
+            font-size: 12.5px;
+            line-height: 1.6;
+            color: var(--text-2);
+            word-wrap: break-word;
+            border-left: 2px solid var(--border);
+        }
+
+        /* === PM₁₀ === */
+        .pm10-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .step-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+
+        .step-label {
+            flex-shrink: 0;
+            width: 240px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-2);
+        }
+
+        .step-input {
+            flex: 1;
+            min-width: 0;
+            padding: 8px 12px;
+            font-family: inherit;
+            font-size: 13.5px;
+            color: var(--text);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            outline: none;
+        }
+        .step-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+        select.step-input {
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            padding-right: 32px;
+            background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            background-size: 14px;
+        }
+
+        input.step-input {
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type="number"] { -moz-appearance: textfield; }
+
+        .step4-heading {
+            margin: 18px 0 10px;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .formula-box {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 10px;
+            padding: 16px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+
+        .formula-item {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            align-items: center;
+            min-width: 90px;
+        }
+
+        .formula-item-label {
+            margin-bottom: 6px;
+            font-size: 11.5px;
+            text-align: center;
+            color: var(--text-2);
+            line-height: 1.4;
+        }
+
+        .formula-item-value {
+            width: 100%;
+            height: 32px;
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-size: 14px;
+            font-weight: 700;
+            line-height: 32px;
+            text-align: center;
+            color: var(--text);
+        }
+
+        .formula-item-input {
+            width: 100%;
+            height: 32px;
+            padding: 0 8px;
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-size: 13.5px;
+            font-weight: 600;
+            text-align: center;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            outline: none;
+        }
+        .formula-item-input:focus { border-color: var(--primary); }
+
+        .formula-operator {
+            height: 32px;
+            font-size: 16px;
+            font-weight: 600;
+            line-height: 32px;
+            color: var(--text-3);
+        }
+
+        .result-highlight {
+            padding: 0 8px;
+            background: var(--primary-soft);
+            border: 1px solid #a7f3d0;
+            border-radius: var(--radius-sm);
+            color: var(--primary-hover) !important;
+        }
+
+        /* === 公文報表 === */
+        .official-report-box {
+            margin-top: 20px;
+            padding: 28px;
+            font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "Times New Roman", serif;
+            font-size: 14.5px;
+            line-height: 1.8;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .official-header {
+            padding-bottom: 14px;
+            margin-bottom: 18px;
+            text-align: center;
+            border-bottom: 1px solid var(--border);
+        }
+        .official-header h3 {
+            margin: 0 0 8px;
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: 1px;
+        }
+
+        .official-section { margin-bottom: 14px; }
+
+        .official-title {
+            margin-bottom: 5px;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: var(--primary-hover);
+        }
+
+        .official-formula {
+            padding: 8px 12px;
+            margin-bottom: 5px;
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-size: 13px;
+            line-height: 1.7;
+            color: var(--text);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+
+        .official-highlight {
+            font-weight: 700;
+            color: var(--primary-hover);
+        }
+        .official-red {
+            font-weight: 700;
+            color: var(--danger);
+        }
+
+        /* 內聯可編輯的效率輸入框 */
+        .report-eff-input {
+            width: 46px;
+            height: 24px;
+            padding: 0 4px;
+            font-family: 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--primary-hover);
+            text-align: center;
+            background: var(--surface);
+            border: 1px solid var(--border-2);
+            border-radius: 4px;
+            outline: none;
+            vertical-align: middle;
+            transition: all 0.2s;
+        }
+        .report-eff-input:hover { border-color: var(--primary); }
+        .report-eff-input:focus { 
+            border-color: var(--primary); 
+            box-shadow: 0 0 0 2px var(--primary-soft);
+        }
+
+        /* ===== 計算式下方：Word 預覽列印樣式 ===== */
+        .text-preview-wrap {
+            margin-top: 22px;
+            padding-top: 18px;
+            border-top: 1px dashed var(--border-2);
+        }
+        .text-preview-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .text-preview-head .tp-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--text);
+        }
+        .text-preview-head .tp-title::before {
+            content: '';
+            width: 3px;
+            height: 14px;
+            background: var(--primary);
+            border-radius: 2px;
+        }
+        .text-preview-head .tp-title small {
+            font-size: 11.5px;
+            font-weight: 500;
+            color: var(--text-3);
+        }
+        .copy-preview-btn {
+            padding: 7px 13px;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #fff;
+            background: var(--primary);
+            border: none;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+        }
+        .copy-preview-btn:hover { background: var(--primary-hover); filter: none; }
+
+        /* Word 預覽區 - 改為滿版白色，取消灰色背景 */
+        .word-preview-viewport {
+            padding: 0;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            max-height: 820px;
+            overflow: auto;
+        }
+
+        /* A4 白紙樣式 (移除固定寬度與陰影，填滿容器) */
+        .word-paper {
+            width: 100%;
+            min-height: 1123px;
+            background: #ffffff;
+            padding: 60px 56px;
+            box-sizing: border-box;
+        }
+
+        #textPreview.text-preview {
+            margin: 0;
+            padding: 0;
+            font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.9;
+            color: var(--text);
+            background: transparent;
+            border: none;
+            border-radius: 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: none;
+            overflow: visible;
+        }
+
+        .text-preview.empty {
+            color: var(--text-3);
+            font-style: italic;
+        }
+
+        @media (max-width: 720px) {
+            body { padding: 24px 12px 60px; }
+            h2 { font-size: 19px; }
+            .report-container, .pm10-container, .text-preview-container { padding: 16px; }
+            .step-row { flex-direction: column; align-items: stretch; gap: 6px; }
+            .step-label { width: auto; }
+            .formula-box { flex-direction: column; align-items: stretch; }
+            .formula-operator { text-align: center; height: auto; line-height: 1; }
+            .edge-item { flex-wrap: wrap; }
+            .edge-right { width: 100%; justify-content: flex-end; }
+            .official-report-box { padding: 20px 16px; }
+            .word-preview-viewport { padding: 14px; }
+            .word-paper { padding: 32px 24px; }
+            #textPreview.text-preview { font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+
+    <h2>互動式工區工程面積計算式</h2>
+
+    <div class="canvas-container" id="canvasContainer">
+        <img id="bg-image" alt="背景圖" src="">
+
+        <div class="status-bar" id="statusText">點擊畫布繪製多邊形。點擊邊長標籤可修改名稱、顏色與長度。</div>
+
+        <canvas id="mapCanvas" width="800" height="500"></canvas>
+
+        <!-- 對話框 -->
+        <div class="edge-selector" id="edgeSelector">
+            <select id="nameSelect">
+                <option value="甲種全阻隔式圍籬(高2.4m)">甲種全阻隔式圍籬(高2.4m)</option>
+                <option value="甲種全阻隔式圍籬(高1.8m)">甲種全阻隔式圍籬(高1.8m)</option>
+                <option value="圍牆(高2.4m)">圍牆(高2.4m)</option>
+                <option value="圍牆(高1.8m)">圍牆(高1.8m)</option>
+                <option value="天然屏障(樹林高2.4m以上)">天然屏障(樹林高2.4m以上)</option>
+                <option value="天然屏障(樹林高1.8m以上)">天然屏障(樹林高1.8m以上)</option>
+                <option value="紐澤西護欄(高0.8m)">紐澤西護欄(高0.8m)</option>
+                <option value="未設置圍籬(高0m)">未設置圍籬(高0m)</option>
+                <option value="自訂名稱...">自訂名稱...</option>
+            </select>
+
+            <div class="edit-row">
+                <span>標籤顏色</span>
+                <input type="color" id="labelColorPicker" value="#00ff66">
+            </div>
+
+            <div class="edit-row">
+                <span>新增長度</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <input type="number" id="manualLengthInput" step="0.1" placeholder="0.0">
+                    <span style="color:var(--text-2); font-size:13px;">m</span>
+                </div>
+            </div>
+
+            <div class="btn-row">
+                <button id="applyChangesBtn">套用設定</button>
+                <button id="closeSelectorBtn" class="cancel-btn">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="slider-container">
+            <span style="font-size:13px; color:var(--text-2); font-weight: 500; white-space: nowrap;">🏷️ 標籤大小</span>
+            <input type="range" id="labelSizeSlider" min="0.5" max="2.5" step="0.1" value="1.5">
+            <span id="labelSizeValue" style="font-size:13px; font-weight:700; color:var(--primary); width: 32px; text-align:right;">1.5x</span>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-size:13px; color:var(--text-2); font-weight: 500;">編號樣式</span>
+            <select id="symbolStyleSelect">
+                <option value="circledLetter" selected>Ⓐ Ⓑ Ⓒ (圓圈英文)</option>
+                <option value="circle">① ② ③ (圓圈數字)</option>
+                <option value="letter">A B C (純英文)</option>
+                <option value="parens">(1) (2) (3) (括號數字)</option>
+            </select>
+        </div>
+
+        <!-- 1.8m 區段狀態選擇 -->
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-size:13px; color:var(--text-2); font-weight: 500;">1.8m 狀態</span>
+            <select id="status18mSelect" onchange="toggle18mStatus(this.value)">
+                <option value="true" selected>符合</option>
+                <option value="false">不符合</option>
+            </select>
+        </div>
+
+        <button class="export-btn" onclick="exportImage()">📸 匯出圖片</button>
+        <button class="save-btn" onclick="saveProject()">💾 儲存專案</button>
+        <label for="projectUpload" class="file-btn load-btn">📂 載入專案</label>
+        <input type="file" id="projectUpload" accept=".json" onchange="loadProject(event)">
+
+        <label for="bgUpload" class="file-btn bg-btn">🖼️ 上傳背景圖</label>
+        <input type="file" id="bgUpload" accept="image/*">
+
+        <button class="undo-btn" onclick="undo()">↩️ 上一步</button>
+        <button class="clear-btn" onclick="clearCanvas()">🗑️ 清除畫線</button>
+        <button class="bg-btn gray-btn" onclick="clearBackground()">❌ 移除背景</button>
+    </div>
+
+    <!-- 報表區域 -->
+    <div class="report-container">
+        <div class="report-title">工程數量計算式</div>
+
+        <div class="edge-list" id="edgeList">
+            <div style="text-align:center; color:var(--text-3); padding: 20px; font-style: italic;">尚未繪製任何邊界</div>
+        </div>
+
+        <div class="formula-section" id="formulaSection">
+        </div>
+    </div>
+
+    <!-- PM₁₀ 排放量計算區塊 -->
+    <div class="pm10-container">
+        <div class="pm10-title">營建工程 PM₁₀ 排放量削減計算</div>
+
+        <div class="step-row">
+            <div class="step-label">步驟一：選取營建工程類別</div>
+            <select id="pm10ProjectType" class="step-input" onchange="updatePM10UI()">
+                <option value="1">1.建築(房屋)工程(RC)</option>
+                <option value="2">2.建築(房屋)工程(SRC)</option>
+                <option value="3">3.建築(房屋)工程(拆除)</option>
+                <option value="4">4.道路工程</option>
+                <option value="5">5.隧道工程</option>
+                <option value="6">6.管線開挖工程</option>
+                <option value="7">7.橋樑工程</option>
+                <option value="8">8.區域開發(社區)工程</option>
+                <option value="9">9.區域開發(工業區)工程</option>
+                <option value="A">A.區域開發(遊樂區)工程</option>
+                <option value="Z">Z.其他營建工程</option>
+            </select>
+        </div>
+
+        <div class="step-row">
+            <div class="step-label">步驟二：選取營建工程級別</div>
+            <select class="step-input">
+                <option>第一級工程</option>
+                <option>第二級工程</option>
+            </select>
+        </div>
+
+        <div class="step-row">
+            <div class="step-label" id="pm10Step3Label">步驟三：填入</div>
+            <div style="display:flex; align-items:center; flex:1; gap:10px; min-width:0;">
+                <input type="number" id="pm10BaseArea" class="step-input" value="0" oninput="calculatePM10()" placeholder="請輸入數值">
+                <span style="color:var(--text-2); font-size:13px; white-space:nowrap;" id="pm10AreaUnit">(m²)</span>
+            </div>
+        </div>
+
+        <div class="step4-heading">
+            步驟四：計算原防制設施削減量(A)
+        </div>
+
+        <div class="formula-box">
+            <div class="formula-item">
+                <div class="formula-item-label">PM₁₀削減量(公噸/月)</div>
+                <div class="formula-item-value result-highlight" id="pm10Result">0.0000</div>
+            </div>
+
+            <div class="formula-operator">=</div>
+
+            <div class="formula-item">
+                <div class="formula-item-label" id="pm10AreaLabel">基地面積(m²)</div>
+                <div class="formula-item-value" id="pm10AreaDisplay">0</div>
+            </div>
+
+            <div class="formula-operator">×</div>
+
+            <div class="formula-item">
+                <div class="formula-item-label" id="pm10FactorLabel">PM₁₀排放量係數 (kg/m²/月)</div>
+                <input type="number" id="pm10Factor" class="formula-item-input" value="0.1111" step="0.0001" oninput="calculatePM10()">
+            </div>
+
+            <div class="formula-operator">×</div>
+
+            <div class="formula-item">
+                <div class="formula-item-label">設置比例 (%)</div>
+                <input type="number" id="pm10Ratio" class="formula-item-input" value="100" step="1" oninput="calculatePM10()">
+            </div>
+
+            <div class="formula-operator">×</div>
+
+            <div class="formula-item">
+                <div class="formula-item-label">防制效率(%)</div>
+                <input type="number" id="pm10Efficiency" class="formula-item-input" value="45" step="1" oninput="calculatePM10()">
+            </div>
+        </div>
+    </div>
+
+    <!-- 公文樣式對照報表 -->
+    <div class="pm10-container bare">
+        <div class="official-report-box" id="officialReportBox">
+        </div>
+    </div>
+
+    <!-- 文字預覽列印（移到最下方） -->
+    <div class="text-preview-container">
+        <div class="text-preview-head">
+            <div class="tp-title">
+                📄 文字預覽
+                <small>可直接複製後貼到 Word（純文字，保留段落換行）</small>
+            </div>
+            <button type="button" class="copy-preview-btn" onclick="copyPreviewText()">📋 複製全部文字</button>
+        </div>
+        <div class="word-preview-viewport">
+            <div class="word-paper">
+                <pre id="textPreview" class="text-preview empty">尚未輸入任何數值。</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mapCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusText = document.getElementById('statusText');
+        const bgImage = document.getElementById('bg-image');
+        const bgUpload = document.getElementById('bgUpload');
+        const symbolStyleSelect = document.getElementById('symbolStyleSelect');
+        const labelSizeSlider = document.getElementById('labelSizeSlider');
+        const labelSizeValue = document.getElementById('labelSizeValue');
+        const officialReportBox = document.getElementById('officialReportBox');
+
+        let currentSymbolStyle = 'circledLetter';
+        let labelScale = 1.5; 
+
+        // 1.8m 符合狀態，預設為 true (符合)
+        let is18mCompliant = true;
+
+        let points = [];       
+        let draggingPoint = null; 
+        let hoverPoint = null;    
+        let mouseX = 0, mouseY = 0;
+        
+        let edgeData = []; 
+        let currentPerimeterGroups = [];
+        let globalWashContext = { resultA: 0, resultD: 0 };
+        
+        // 儲存使用者自訂的每組防制效率
+        let customEfficiencies = {};
+        // 儲存當前渲染的報表資料，方便局部更新
+        window.currentActiveGroups = [];
+
+        // 給文字預覽用的快取
+        window.currentEdgeLengths = [];
+        window.currentGroupsData = {};
+        window.currentGrandTotal = 0;
+
+        const POINT_RADIUS = 6;   
+        const HIT_RADIUS = 25;    
+
+        const edgeListEl = document.getElementById('edgeList');
+        const formulaSectionEl = document.getElementById('formulaSection');
+        const textPreviewEl = document.getElementById('textPreview');
+
+        const edgeSelector = document.getElementById('edgeSelector');
+        const nameSelect = document.getElementById('nameSelect');
+        const labelColorPicker = document.getElementById('labelColorPicker');
+        const manualLengthInput = document.getElementById('manualLengthInput');
+        const applyChangesBtn = document.getElementById('applyChangesBtn');
+        const closeSelectorBtn = document.getElementById('closeSelectorBtn');
+        
+        let currentEditingEdgeIndex = -1; 
+
+        const colorMap = {
+            '甲種': '#00ff66',
+            '天然屏障': '#00ff66',
+            '圍牆': '#00ff66',
+            '紐澤西護欄': '#f59e0b',
+            '未設置圍籬': '#ff2a4d'
+        };
+
+        const defaultEdgeNames = [
+            "甲種全阻隔式圍籬(高2.4m)",
+            "未設置圍籬(高0m)",
+            "甲種全阻隔式圍籬(高1.8m)",
+            "未設置圍籬(高0m)",
+            "天然屏障(樹林高2.4m以上)",
+            "未設置圍籬(高0m)"
+        ];
+
+        // 切換 1.8m 狀態的函式
+        window.toggle18mStatus = function(val) {
+            is18mCompliant = (val === 'true');
+            draw(); // 重新繪製以更新報表文字
+        };
+
+        function getDefaultEdgeName(index) {
+            if (index < defaultEdgeNames.length) {
+                return defaultEdgeNames[index];
+            }
+            return "自訂邊界";
+        }
+
+        function getColorForName(name) {
+            for (let key in colorMap) {
+                if (name.includes(key)) {
+                    return colorMap[key];
+                }
+            }
+            return '#00ff66';
+        }
+
+        function getShortDisplayName(name) {
+            if (name.includes('甲種')) return '甲種全阻隔式圍籬';
+            if (name.includes('未設置')) return '未設置圍籬';
+            if (name.includes('天然屏障')) return name;
+            if (name.includes('紐澤西')) return '紐澤西護欄';
+            if (name.length > 10) return name.substring(0, 9) + '..';
+            return name;
+        }
+
+        function getHeightStr(name) {
+            const match = name.match(/\((.*?)\)/);
+            if (match) {
+                return match[1].replace(/M/g, 'm');
+            }
+            return '';
+        }
+
+        function getSymbol(index) {
+            if (currentSymbolStyle === 'circledLetter') {
+                const circledLetters = ['Ⓐ','Ⓑ','Ⓒ','Ⓓ','Ⓔ','Ⓕ','Ⓖ','Ⓗ','Ⓘ','Ⓙ','Ⓚ','Ⓛ','Ⓜ','Ⓝ','Ⓞ','Ⓟ','Ⓠ','Ⓡ','Ⓢ','Ⓣ','Ⓤ','Ⓥ','Ⓦ','Ⓧ','Ⓨ','Ⓩ'];
+                if (index < 26) return circledLetters[index];
+                return `(${index + 1})`;
+            } else if (currentSymbolStyle === 'circle') {
+                const circles = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩','⑪','⑫','⑬','⑭','⑮','⑯','⑰','⑱','⑲','⑳'];
+                if (index < 20) return circles[index];
+                return `(${index + 1})`;
+            } else if (currentSymbolStyle === 'letter') {
+                const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+                if (index < 26) return letters[index];
+                return letters[index % 26] + Math.floor(index / 26);
+            } else {
+                return `(${index + 1})`;
+            }
+        }
+
+        function formatSmartNumber(num) {
+            if (num % 1 === 0) {
+                return num.toLocaleString('en-US', {maximumFractionDigits: 0}) + "m";
+            } else {
+                return num.toLocaleString('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + "m";
+            }
+        }
+
+        function formatWashVal(val) {
+            return parseFloat(val.toFixed(2)).toString();
+        }
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            return {
+                x: (e.clientX - rect.left) * scaleX,
+                y: (e.clientY - rect.top) * scaleY
+            };
+        }
+
+        const pm10Data = {
+            "1": { areaName: "基地面積", unit: "(m²)", factor: 0.1111, factorUnit: "(kg/m²/月)", divider: 1000 },
+            "2": { areaName: "基地面積", unit: "(m²)", factor: 0.1061, factorUnit: "(kg/m²/月)", divider: 1000 },
+            "3": { areaName: "總樓地板面積", unit: "(m²)", factor: 0.0397, factorUnit: "(kg/m²/月)", divider: 1000 },
+            "4": { areaName: "施工面積", unit: "(m²)", factor: 0.0831, factorUnit: "(kg/m²/月)", divider: 1000 },
+            "5": { areaName: "隧道面積", unit: "(m²)", factor: 0.1171, factorUnit: "(kg/m²/月)", divider: 1000 },
+            "6": { areaName: "施工面積", unit: "(m²)", factor: 0.1422, factorUnit: "(kg/m²/月)", divider: 1000 },
+            "7": { areaName: "橋梁面積", unit: "(m²)", factor: 0.0736, factorUnit: "(kg/m²/月)", divider: 1000 },
+            "8": { areaName: "開發面積", unit: "(公頃)", factor: 0.3163, factorUnit: "(公噸/公頃/月)", divider: 1000 },
+            "9": { areaName: "開發面積", unit: "(公頃)", factor: 0.5245, factorUnit: "(公噸/公頃/月)", divider: 1000 },
+            "A": { areaName: "開發面積", unit: "(公頃)", factor: 0.2403, factorUnit: "(公噸/公頃/月)", divider: 1000 },
+            "Z": { areaName: "合約經費", unit: "(百萬元)", factor: 16.6160, factorUnit: "(kg/百萬元)", divider: 1000 }
+        };
+
+        function updatePM10UI() {
+            const selectedType = document.getElementById('pm10ProjectType').value;
+            const data = pm10Data[selectedType];
+            
+            if (data) {
+                document.getElementById('pm10Step3Label').innerText = `步驟三：填入營建工程${data.areaName}`;
+                document.getElementById('pm10AreaUnit').innerText = data.unit;
+                document.getElementById('pm10AreaLabel').innerText = `${data.areaName}${data.unit}`;
+                document.getElementById('pm10FactorLabel').innerText = `PM₁₀排放量係數 ${data.factorUnit}`;
+                document.getElementById('pm10Factor').value = data.factor;
+            }
+            calculatePM10();
+        }
+
+        function calculatePM10() {
+            const area = parseFloat(document.getElementById('pm10BaseArea').value) || 0;
+            const factor = parseFloat(document.getElementById('pm10Factor').value) || 0;
+            const ratio = parseFloat(document.getElementById('pm10Ratio').value) || 0;
+            const efficiency = parseFloat(document.getElementById('pm10Efficiency').value) || 0;
+            
+            const selectedType = document.getElementById('pm10ProjectType').value;
+            const data = pm10Data[selectedType] || {};
+            const divider = data.divider || 1000;
+            
+            const areaUnitStr = document.getElementById('pm10AreaUnit').innerText;
+            document.getElementById('pm10AreaDisplay').innerText = parseFloat(area);
+
+            const resultA = parseFloat(((area * factor * (ratio / 100) * (efficiency / 100)) / divider).toFixed(4));
+            document.getElementById('pm10Result').innerText = resultA.toFixed(4);
+
+            updateOfficialReport(area, factor, ratio, efficiency, resultA, areaUnitStr);
+
+            updateTextPreview();
+        }
+
+        window.updateReportEff = function(index, val) {
+            let eff = parseFloat(val) || 0;
+            if (eff > 100) eff = 100;
+            
+            let item = window.currentActiveGroups[index];
+            if (!item) return;
+            
+            item.eff = eff;
+            customEfficiencies[item.group.title] = eff;
+            
+            const area = parseFloat(document.getElementById('pm10BaseArea').value) || 0;
+            const factor = parseFloat(document.getElementById('pm10Factor').value) || 0;
+            const selectedType = document.getElementById('pm10ProjectType').value;
+            const data = pm10Data[selectedType] || {};
+            const divider = data.divider || 1000;
+            
+            let calcResult = (area * factor * (item.group.percent / 100) * (eff / 100)) / divider;
+            calcResult = parseFloat(calcResult.toFixed(4));
+            item.calcResult = calcResult;
+            
+            const calcEl = document.getElementById(`calc-result-${index}`);
+            if (calcEl) calcEl.innerText = calcResult.toFixed(4);
+            
+            recalculateReportDiffs();
+        };
+
+        function recalculateReportDiffs() {
+            const groups = window.currentActiveGroups;
+            const area = parseFloat(document.getElementById('pm10BaseArea').value) || 0;
+            const factor = parseFloat(document.getElementById('pm10Factor').value) || 0;
+            const ratio = parseFloat(document.getElementById('pm10Ratio').value) || 0;
+            const efficiency = parseFloat(document.getElementById('pm10Efficiency').value) || 0;
+            const selectedType = document.getElementById('pm10ProjectType').value;
+            const divider = (pm10Data[selectedType] || {}).divider || 1000;
+            
+            const resultA = parseFloat(((area * factor * (ratio / 100) * (efficiency / 100)) / divider).toFixed(4));
+            
+            let totalB = 0;
+            let totalC = 0;
+            let formulaParts = [resultA.toFixed(4)];
+            
+            groups.forEach(item => {
+                if (item.isB) totalB += item.calcResult;
+                if (item.isC) totalC += item.calcResult;
+                formulaParts.push(item.calcResult.toFixed(4));
+            });
+            
+            totalB = parseFloat(totalB.toFixed(4));
+            totalC = parseFloat(totalC.toFixed(4));
+            const resultD = parseFloat((resultA - totalB - totalC).toFixed(4));
+            
+            const diffStrEl = document.getElementById('diff-formula-str');
+            if (diffStrEl) diffStrEl.innerText = formulaParts.join(' - ');
+            
+            const diffResultEl = document.getElementById('diff-result');
+            if (diffResultEl) diffResultEl.innerText = resultD.toFixed(4);
+            
+            const compareTargetEl = document.getElementById('compare-target-display');
+            if (compareTargetEl) compareTargetEl.innerText = resultD.toFixed(4);
+            
+            const washFactor = 0.001226;
+            let washKmMonth = 0;
+            let washKmDay = 0;
+            if (resultD > 0) {
+                washKmMonth = resultD / washFactor;
+                washKmDay = washKmMonth / 30;
+            }
+            
+            const washMonth1 = document.getElementById('wash-km-month-display');
+            const washMonth2 = document.getElementById('wash-km-month-display-2');
+            const washDayEl = document.getElementById('wash-km-day-display');
+            if (washMonth1) washMonth1.innerText = washKmMonth.toFixed(2);
+            if (washMonth2) washMonth2.innerText = washKmMonth.toFixed(2);
+            if (washDayEl) washDayEl.innerText = washKmDay.toFixed(2);
+            
+            const washInput = document.getElementById('daily-wash-input');
+            if (washInput) washInput.value = formatWashVal(washKmDay);
+            if (typeof updateWashSummaryText === 'function') {
+                updateWashSummaryText(washKmDay);
+            }
+            
+            globalWashContext.resultA = resultA;
+            globalWashContext.resultD = resultD;
+
+            updateTextPreview();
+        }
+
+        window.updateWashSummaryText = function(val) {
+            let dailyKm = parseFloat(val) || 0;
+            let monthKm = dailyKm * 30;
+            let estimatedReduction = monthKm * 0.001226;
+            
+            const el1 = document.getElementById('wash-val-1');
+            const el2 = document.getElementById('wash-val-2');
+            const el3 = document.getElementById('wash-val-3');
+            const el4 = document.getElementById('wash-val-4');
+            const el5 = document.getElementById('wash-val-5');
+            const el6 = document.getElementById('wash-val-6');
+            const compareEl = document.getElementById('compare-text');
+
+            if (el1) el1.innerText = formatWashVal(dailyKm);
+            if (el2) el2.innerText = formatWashVal(dailyKm);
+            if (el3) el3.innerText = formatWashVal(dailyKm);
+            if (el4) el4.innerText = formatWashVal(monthKm);
+            if (el5) el5.innerText = formatWashVal(monthKm);
+            if (el6) el6.innerText = estimatedReduction.toFixed(4);
+
+            if (compareEl) {
+                if (estimatedReduction >= globalWashContext.resultD) {
+                    compareEl.innerText = '大於等於';
+                } else {
+                    compareEl.innerText = '小於'; 
+                }
+            }
+
+            updateTextPreview();
+        };
+
+        function updateOfficialReport(area, factor, ratio, efficiency, resultA, areaUnitStr) {
+            const projectTypeText = document.getElementById('pm10ProjectType').options[document.getElementById('pm10ProjectType').selectedIndex].text;
+            const areaName = document.getElementById('pm10AreaLabel').innerText;
+            
+            const selectedType = document.getElementById('pm10ProjectType').value;
+            const currentData = pm10Data[selectedType] || {};
+            const divider = currentData.divider || 1000;
+            const factorUnit = currentData.factorUnit || '(kg/m²/月)';
+
+            let activeGroups = [];
+            let totalB = 0;
+            let totalC = 0;
+            const altEfficiency = 20;
+
+            currentPerimeterGroups.forEach(group => {
+                let isB = false;
+                let isC = false;
+                let eff = 0;
+                
+                // 判斷是否為 1.8m 且設定為「不符合」
+                const is18mNonCompliant = group.title.includes('1.8') && !is18mCompliant;
+
+                // 如果是 1.8m 且不符合，則歸類為 C (替代設施)，使用 20% 效率
+                if ((group.title.includes('高度 2.4m') || group.title.includes('高度 1.8m')) && !is18mNonCompliant) {
+                    isB = true;
+                    eff = customEfficiencies[group.title] !== undefined ? customEfficiencies[group.title] : efficiency;
+                } else {
+                    isC = true;
+                    eff = customEfficiencies[group.title] !== undefined ? customEfficiencies[group.title] : altEfficiency;
+                }
+                
+                if (isB || isC) {
+                    let calcResult = (area * factor * (group.percent / 100) * (eff / 100)) / divider;
+                    calcResult = parseFloat(calcResult.toFixed(4));
+                    
+                    if (isB) totalB += calcResult;
+                    if (isC) totalC += calcResult;
+                    
+                    activeGroups.push({
+                        isB, isC, eff, calcResult, group
+                    });
+                }
+            });
+
+            // === 依照高度由大到小排序（使用完整的 displayTitle 判斷） ===
+            activeGroups.sort((a, b) => {
+                const getHeightWeight = (name) => {
+                    if (!name) return -1;
+                    if (name.includes('2.4')) return 2.4;
+                    if (name.includes('1.8')) return 1.8;
+                    if (name.includes('0.8')) return 0.8;
+                    if (name.includes('未設置') || name.includes('0m')) return 0;
+                    return -1;
+                };
+                const hA = getHeightWeight(a.group.displayTitle);
+                const hB = getHeightWeight(b.group.displayTitle);
+                
+                if (hA !== hB) {
+                    return hB - hA; // 高度大到小
+                }
+                // 高度相同時，isB (現有) 優先
+                if (a.isB && !b.isB) return -1;
+                if (!a.isB && b.isB) return 1;
+                return 0;
+            });
+
+            window.currentActiveGroups = activeGroups;
+
+            totalB = parseFloat(totalB.toFixed(4));
+            totalC = parseFloat(totalC.toFixed(4));
+
+            const resultD = parseFloat((resultA - totalB - totalC).toFixed(4));
+            
+            const washFactor = 0.001226;
+            let washKmMonth = 0;
+            let washKmDay = 0;
+            if (resultD > 0) {
+                washKmMonth = resultD / washFactor;
+                washKmDay = washKmMonth / 30;
+            }
+
+            globalWashContext.resultA = resultA;
+            globalWashContext.resultD = resultD;
+
+            let stepCounter = 1;
+            const num2Chinese = (num) => ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][num - 1] || num;
+            
+            let originalSection = `
+                <div class="official-section">
+                    <div class="official-title">${num2Chinese(stepCounter++)}、計算原防制設施削減量</div>
+                    <div class="official-formula">
+                        PM₁₀削減量(公噸/月) = ${areaName} × PM₁₀排放量係數${factorUnit} × 設置比例(%) × 防制效率(%)
+                    </div>
+                    <div class="official-formula">
+                        <span class="official-highlight">${resultA.toFixed(4)}</span> (公噸/月) = ${area} ${areaUnitStr} × ${factor} ${factorUnit} × ${ratio} (%) × ${efficiency} (%)
+                    </div>
+                </div>
+            `;
+
+            let itemsHtml = '';
+            activeGroups.forEach((item, index) => {
+                // 公文報表中的標題統一：現有 or 替代，不再單獨針對 1.8m 特製文字
+                const titlePrefix = item.isB ? '現有防制設施削減量為' : '替代防制設施削減量為';
+
+                itemsHtml += `
+                <div class="official-section">
+                    <div class="official-title">${num2Chinese(stepCounter++)}、${titlePrefix}［${item.group.displayTitle}］比例 ${item.group.percent.toFixed(2)}%</div>
+                    <div class="official-formula">
+                        PM₁₀削減量(公噸/月) = ${areaName} × PM₁₀排放量係數${factorUnit} × 設置比例(%) × 防制效率(%)
+                    </div>
+                    <div class="official-formula">
+                        <span class="official-highlight" id="calc-result-${index}">${item.calcResult.toFixed(4)}</span> (公噸/月) = ${area} ${areaUnitStr} × ${factor} ${factorUnit} × ${item.group.percent.toFixed(2)} (%) × 
+                        <input type="number" id="eff-input-${index}" class="report-eff-input" value="${item.eff}" step="1" min="0" max="100" oninput="updateReportEff(${index}, this.value)"> (%)
+                    </div>
+                </div>`;
+            });
+
+            let diffSectionNum = num2Chinese(stepCounter++);
+            
+            let formulaParts = [resultA.toFixed(4)];
+            activeGroups.forEach(item => {
+                formulaParts.push(item.calcResult.toFixed(4));
+            });
+            let formulaStr = formulaParts.join(' - ');
+
+            let diffSection = `
+                <div class="official-section">
+                    <div class="official-title">${diffSectionNum}、計算差異量：</div>
+                    <div class="official-formula" style="font-size: 15px;">
+                        <span id="diff-formula-str">${formulaStr}</span> = <span class="official-red" id="diff-result">${resultD.toFixed(4)}</span> (公噸/月)
+                    </div>
+                </div>
+            `;
+
+            let washSectionNum = num2Chinese(stepCounter++);
+            let washSection = `
+                <div class="official-section">
+                    <div class="official-title">${washSectionNum}、換算所需認養</div>
+                    <div>洗掃長度(以認養洗掃路來補足之削減差異量)</div>
+                    <div class="official-formula">削減量(公噸/月) = 洗掃長度路段(公里/月) × 0.001226 (公噸/公里)</div>
+                    <div class="official-formula">洗掃路段長度(公里/月) = ${resultD.toFixed(4)} 削減量(公噸/月) / 0.001226 (公噸/公里) = <span class="official-highlight" id="wash-km-month-display">${washKmMonth.toFixed(2)}</span> (公里/月)</div>
+                    <div class="official-formula">
+                        <span class="official-highlight" id="wash-km-month-display-2">${washKmMonth.toFixed(2)}</span> (公里/月) / 30(天) = <span class="official-highlight" id="wash-km-day-display">${washKmDay.toFixed(2)}</span> (公里/天)
+                    </div>
+                </div>
+            `;
+
+            let daily = washKmDay;
+            let estReduction = (daily * 30) * 0.001226;
+            let compareText = estReduction >= resultD ? '大於等於' : '小於';
+
+            let html = `
+                <div class="official-header">
+                    <h3>營建工程空氣污染防制設施管理辦法替代防制設施申請書</h3>
+                    <div style="font-size: 13px; color: var(--text-2);">附表 五：替代方案計算式</div>
+                </div>
+                <div class="official-section" style="margin-bottom: 20px;">
+                    <div style="font-weight: bold; font-size: 16px; color: var(--text); margin-bottom: 8px;">${projectTypeText} 替代方案計算式</div>
+                    <div>本工程原有防制措施為第一級甲種全阻隔式圍籬(高度 2.4 米)</div>
+                    <div>本工程屬第一級${projectTypeText}，PM₁₀排放量係數為 <span class="official-highlight">${factor}</span> ${factorUnit}</div>
+                </div>
+                
+                ${originalSection}
+                ${itemsHtml}
+                ${diffSection}
+                ${washSection}
+
+                <div class="official-section" style="border-top: 1px dashed var(--border); padding-top: 16px; margin-top: 16px;">
+                    <div style="font-weight: bold; color: var(--text); margin-bottom: 10px;">第一階段其他營建工程抵認養替代方案申請：</div>
+                    <div style="font-size: 14px; line-height: 1.9; color: var(--text-2);">
+                        願以每天清洗路段長度為 
+                        <input type="number" id="daily-wash-input" value="${formatWashVal(washKmDay)}" step="0.01" 
+                            style="width: 68px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-weight: 600; text-align: center; font-family: 'SF Mono', monospace; font-size: 13px; padding: 3px 6px; border-radius: 6px; outline: none;"
+                            oninput="updateWashSummaryText(this.value)"> 
+                        (公里/天)，擬認養道路雙向車道每次清洗 <span id="wash-val-1">${formatWashVal(washKmDay)}</span> (公里)，每日清洗 1 次，每日共計清洗 <span id="wash-val-2">${formatWashVal(washKmDay)}</span> (公里)，每月清洗總長度為 <span id="wash-val-3">${formatWashVal(washKmDay)}</span> (公里) * 30 (天) = <span id="wash-val-4">${formatWashVal(washKmDay * 30)}</span> (公里)，<span id="wash-val-5">${formatWashVal(washKmDay * 30)}</span> (公里) * 0.001226(公噸/公里) = 估計每月可削減 PM₁₀ 為 <span id="wash-val-6">${(washKmDay * 30 * 0.001226).toFixed(4)}</span> (公噸/月)，<span id="compare-text">${compareText}</span>所需補足之 PM₁₀ 差異量 <span class="official-highlight" id="compare-target-display">${resultD.toFixed(4)}</span> (公噸/月)。
+                    </div>
+                </div>
+            `;
+
+            officialReportBox.innerHTML = html;
+        }
+
+        labelSizeSlider.addEventListener('input', (e) => {
+            labelScale = parseFloat(e.target.value);
+            labelSizeValue.innerText = labelScale.toFixed(1) + 'x';
+            draw(); 
+        });
+
+        symbolStyleSelect.addEventListener('change', (e) => {
+            currentSymbolStyle = e.target.value;
+            draw();
+        });
+
+        nameSelect.addEventListener('change', (e) => {
+            const selectedName = e.target.value;
+            if (selectedName !== '自訂名稱...') {
+                labelColorPicker.value = getColorForName(selectedName);
+            }
+        });
+
+        bgUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        bgImage.src = event.target.result;
+                        bgImage.style.display = 'block';
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                        const container = document.getElementById('canvasContainer');
+                        container.style.width = img.width + 'px';
+                        container.style.height = img.height + 'px';
+                        points = [];
+                        edgeData = [];
+                        customEfficiencies = {};
+                        draw();
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        function clearBackground() {
+            bgImage.src = '';
+            bgImage.style.display = 'none';
+            bgUpload.value = '';
+            canvas.width = 800;
+            canvas.height = 500;
+            const container = document.getElementById('canvasContainer');
+            container.style.width = '800px';
+            container.style.height = '500px';
+            points = [];
+            edgeData = [];
+            customEfficiencies = {};
+            draw();
+        }
+
+        function exportImage() {
+            const exportCanvas = document.createElement('canvas');
+            exportCanvas.width = canvas.width;
+            exportCanvas.height = canvas.height;
+            const eCtx = exportCanvas.getContext('2d');
+
+            eCtx.fillStyle = '#0f172a';
+            eCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+
+            const drawCanvas = () => {
+                eCtx.drawImage(canvas, 0, 0);
+                const dataURL = exportCanvas.toDataURL('image/png');
+                const link = document.createElement('a');
+                link.download = '工區範圍圖_' + new Date().toISOString().slice(0,10) + '.png';
+                link.href = dataURL;
+                link.click();
+            };
+
+            if (bgImage.src && bgImage.style.display !== 'none') {
+                const img = new Image();
+                img.onload = drawCanvas;
+                img.src = bgImage.src;
+                eCtx.drawImage(img, 0, 0, exportCanvas.width, exportCanvas.height);
+            } else {
+                drawCanvas();
+            }
+        }
+
+        function saveProject() {
+            if (points.length === 0 && !bgImage.src) {
+                alert('目前沒有繪製任何線條或背景圖，無需儲存！');
+                return;
+            }
+
+            const projectData = {
+                points: points,
+                edgeData: edgeData,
+                canvasWidth: canvas.width,
+                canvasHeight: canvas.height,
+                bgImage: bgImage.src || null,
+                labelScale: labelScale,
+                currentSymbolStyle: currentSymbolStyle,
+                customEfficiencies: customEfficiencies,
+                is18mCompliant: is18mCompliant, // 儲存 1.8m 狀態
+                pm10: {
+                    type: document.getElementById('pm10ProjectType').value,
+                    area: document.getElementById('pm10BaseArea').value,
+                    factor: document.getElementById('pm10Factor').value,
+                    ratio: document.getElementById('pm10Ratio').value,
+                    efficiency: document.getElementById('pm10Efficiency').value
+                }
+            };
+
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(projectData));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "工區計算專案_" + new Date().toISOString().slice(0,10) + ".json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        function loadProject(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    
+                    canvas.width = data.canvasWidth || 800;
+                    canvas.height = data.canvasHeight || 500;
+                    const container = document.getElementById('canvasContainer');
+                    container.style.width = canvas.width + 'px';
+                    container.style.height = canvas.height + 'px';
+
+                    if (data.bgImage) {
+                        bgImage.src = data.bgImage;
+                        bgImage.style.display = 'block';
+                    } else {
+                        bgImage.src = '';
+                        bgImage.style.display = 'none';
+                    }
+
+                    points = data.points || [];
+                    edgeData = data.edgeData || [];
+                    customEfficiencies = data.customEfficiencies || {};
+                    
+                    // 載入 1.8m 狀態
+                    is18mCompliant = data.is18mCompliant !== undefined ? data.is18mCompliant : true;
+                    document.getElementById('status18mSelect').value = is18mCompliant.toString();
+
+                    labelScale = data.labelScale || 1.5;
+                    labelSizeSlider.value = labelScale;
+                    labelSizeValue.innerText = labelScale.toFixed(1) + 'x';
+                    
+                    currentSymbolStyle = data.currentSymbolStyle || 'circledLetter';
+                    symbolStyleSelect.value = currentSymbolStyle;
+
+                    if (data.pm10) {
+                        if (data.pm10.type) {
+                            document.getElementById('pm10ProjectType').value = data.pm10.type;
+                            updatePM10UI();
+                        }
+                        document.getElementById('pm10BaseArea').value = data.pm10.area || 0;
+                        document.getElementById('pm10Factor').value = data.pm10.factor || 0.1111;
+                        document.getElementById('pm10Ratio').value = data.pm10.ratio || 100;
+                        document.getElementById('pm10Efficiency').value = data.pm10.efficiency || 45;
+                        calculatePM10();
+                    }
+
+                    draw();
+                    event.target.value = ''; 
+                } catch (err) {
+                    alert('載入失敗，檔案格式不正確！');
+                    console.error(err);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            const pos = getMousePos(e);
+            const clickX = pos.x;
+            const clickY = pos.y;
+
+            let clickedVertex = false;
+            for (let i = 0; i < points.length; i++) {
+                if (Math.hypot(clickX - points[i].x, clickY - points[i].y) < HIT_RADIUS) {
+                    draggingPoint = i;
+                    clickedVertex = true;
+                    break;
+                }
+            }
+
+            if (clickedVertex) return;
+
+            let clickedEdge = false;
+            for (let i = 0; i < points.length; i++) {
+                const p1 = points[i];
+                const p2 = points[(i + 1) % points.length];
+                if (points.length < 3 && i === points.length - 1) continue;
+
+                const midX = (p1.x + p2.x) / 2;
+                const midY = (p1.y + p2.y) / 2;
+
+                if (Math.hypot(clickX - midX, clickY - midY) < 80 * labelScale) {
+                    
+                    if (e.button === 2) { 
+                        edgeData[i].isPositive = !edgeData[i].isPositive;
+                        draw();
+                    } else {
+                        currentEditingEdgeIndex = i;
+                        
+                        let found = false;
+                        for (let opt of nameSelect.options) {
+                            if (opt.value === edgeData[i].name) { found = true; break; }
+                        }
+                        if (!found) nameSelect.value = '自訂名稱...';
+                        else nameSelect.value = edgeData[i].name;
+
+                        let currentColor = edgeData[i].customColor || getColorForName(edgeData[i].name);
+                        labelColorPicker.value = currentColor;
+                        
+                        manualLengthInput.value = edgeData[i].manualLength !== null ? edgeData[i].manualLength : '';
+                        
+                        const containerRect = document.getElementById('canvasContainer').getBoundingClientRect();
+                        let leftPos = e.clientX - containerRect.left + 10;
+                        let topPos = e.clientY - containerRect.top + 10;
+
+                        if (leftPos + 280 > containerRect.width) {
+                            leftPos = leftPos - 290;
+                        }
+                        if (topPos + 220 > containerRect.height) {
+                            topPos = topPos - 230;
+                        }
+
+                        edgeSelector.style.left = Math.max(10, leftPos) + 'px';
+                        edgeSelector.style.top = Math.max(10, topPos) + 'px';
+                        edgeSelector.style.display = 'flex';
+                        
+                        setTimeout(() => manualLengthInput.focus(), 100);
+                    }
+                    clickedEdge = true;
+                    break;
+                }
+            }
+
+            if (clickedEdge) return;
+
+            if (e.button === 0) { 
+                points.push({ x: clickX, y: clickY });
+                edgeData.push({ 
+                    name: getDefaultEdgeName(edgeData.length), 
+                    isPositive: true,
+                    isSet: false,
+                    customColor: null,
+                    manualLength: null
+                });
+                closeEdgeSelector();
+                draw();
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const pos = getMousePos(e);
+            mouseX = pos.x;
+            mouseY = pos.y;
+
+            if (draggingPoint !== null) {
+                points[draggingPoint].x = mouseX;
+                points[draggingPoint].y = mouseY;
+                draw();
+                return;
+            }
+
+            hoverPoint = null;
+            for (let i = 0; i < points.length; i++) {
+                if (Math.hypot(mouseX - points[i].x, mouseY - points[i].y) < HIT_RADIUS) {
+                    hoverPoint = i;
+                    break;
+                }
+            }
+
+            if (hoverPoint !== null) {
+                canvas.style.cursor = 'pointer';
+                statusText.innerText = '按住可拖曳頂點，雙擊可刪除';
+            } else {
+                canvas.style.cursor = 'crosshair';
+                if (points.length === 0) statusText.innerText = '點擊畫布繪製第一個節點';
+                else statusText.innerText = '持續點擊可新增頂點';
+            }
+            
+            draw();
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            draggingPoint = null;
+        });
+
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        canvas.addEventListener('dblclick', (e) => {
+            const pos = getMousePos(e);
+            for (let i = 0; i < points.length; i++) {
+                if (Math.hypot(pos.x - points[i].x, pos.y - points[i].y) < HIT_RADIUS) {
+                    points.splice(i, 1);
+                    if (edgeData.length > 0) edgeData.pop();
+                    hoverPoint = null;
+                    closeEdgeSelector();
+                    draw();
+                    break;
+                }
+            }
+        });
+
+        function undo() {
+            if (points.length > 0) {
+                points.pop();
+                if (edgeData.length > 0) edgeData.pop();
+                closeEdgeSelector();
+                draw();
+            }
+        }
+
+        function clearCanvas() {
+            points = [];
+            edgeData = [];
+            customEfficiencies = {};
+            closeEdgeSelector();
+            draw();
+        }
+
+        function closeEdgeSelector() {
+            edgeSelector.style.display = 'none';
+            currentEditingEdgeIndex = -1;
+        }
+        closeSelectorBtn.addEventListener('click', closeEdgeSelector);
+
+        function applyChanges() {
+            if (currentEditingEdgeIndex === -1) return;
+            
+            let selectedName = nameSelect.value;
+            if (selectedName === '自訂名稱...') {
+                selectedName = prompt('請輸入這條邊的名稱：', edgeData[currentEditingEdgeIndex].name);
+                if (!selectedName || selectedName.trim() === '') {
+                    selectedName = edgeData[currentEditingEdgeIndex].name; 
+                }
+            }
+            edgeData[currentEditingEdgeIndex].name = selectedName;
+            edgeData[currentEditingEdgeIndex].customColor = labelColorPicker.value;
+            
+            const val = parseFloat(manualLengthInput.value);
+            edgeData[currentEditingEdgeIndex].manualLength = (!isNaN(val) && val >= 0) ? val : null;
+            
+            closeEdgeSelector();
+            draw();
+        }
+
+        applyChangesBtn.addEventListener('click', applyChanges);
+
+        manualLengthInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                applyChanges();
+            }
+        });
+
+        window.updateName = function(index, newName) {
+            if (newName.trim() !== '') {
+                edgeData[index].name = newName;
+                draw();
+            }
+        };
+
+        window.updateLength = function(index, value) {
+            const val = parseFloat(value);
+            edgeData[index].manualLength = isNaN(val) ? null : val;
+            draw();
+        };
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (points.length === 0) {
+                updateReport([], 0);
+                return;
+            }
+
+            if (points.length >= 3) {
+                ctx.beginPath();
+                ctx.moveTo(points[0].x, points[0].y);
+                for (let i = 1; i < points.length; i++) {
+                    ctx.lineTo(points[i].x, points[i].y);
+                }
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(0, 255, 102, 0.08)'; 
+                ctx.fill();
+                
+                for (let i = 0; i < points.length; i++) {
+                    const p1 = points[i];
+                    const p2 = points[(i + 1) % points.length];
+                    const edge = edgeData[i];
+                    
+                    let color = edge.customColor || getColorForName(edge.name);
+                    let isDash = false;
+
+                    if (!edge.isPositive) {
+                        color = '#ff2a4d'; 
+                        isDash = true;
+                    }
+
+                    ctx.shadowColor = color;
+                    ctx.shadowBlur = 18; 
+                    
+                    ctx.strokeStyle = color; 
+                    ctx.lineWidth = 4;
+                    if (isDash) ctx.setLineDash([10, 5]);
+                    else ctx.setLineDash([]);
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+
+                    ctx.shadowColor = 'transparent';
+                    ctx.shadowBlur = 0;
+                }
+                ctx.setLineDash([]);
+            }
+
+            let edgeLengths = []; 
+
+            for (let i = 0; i < points.length; i++) {
+                const p1 = points[i];
+                const p2 = points[(i + 1) % points.length];
+                
+                if (points.length < 3 && i === points.length - 1) continue;
+
+                const dx = p2.x - p1.x;
+                const dy = p2.y - p1.y;
+
+                const edge = edgeData[i];
+                const symbol = getSymbol(i);
+                
+                const finalLength = edge.manualLength !== null ? edge.manualLength : null;
+                const lengthStr = finalLength !== null ? `長度${finalLength}m` : '長度: 請輸入';
+
+                if (points.length >= 3 || i < points.length - 1) {
+                    edgeLengths.push({
+                        name: edge.name,
+                        length: finalLength !== null ? finalLength : 0,
+                        isPositive: edge.isPositive,
+                        isSet: edge.isSet,
+                        symbol: symbol,
+                        manual: finalLength !== null
+                    });
+                }
+
+                const midX = (p1.x + p2.x) / 2;
+                const midY = (p1.y + p2.y) / 2;
+                
+                const shortName = getShortDisplayName(edge.name);
+                const heightStr = getHeightStr(edge.name);
+                
+                const line1 = `${symbol} ${shortName}`;
+                const line2 = `(${heightStr}、${lengthStr})`;
+
+                const fontSize1 = 14 * labelScale;
+                const fontSize2 = 12 * labelScale;
+                
+                ctx.font = `bold ${fontSize1}px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial`;
+                const tw1 = ctx.measureText(line1).width;
+                ctx.font = `${fontSize2}px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial`;
+                const tw2 = ctx.measureText(line2).width;
+                
+                const boxWidth = Math.max(tw1, tw2) + (26 * labelScale);
+                const boxHeight = 46 * labelScale;
+
+                let boxX = midX;
+                let boxY = midY;
+
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    boxY += (dy > 0 ? -32 : 32) * labelScale;
+                } else {
+                    boxX += (dx > 0 ? -42 : 42) * labelScale;
+                }
+
+                let rectX = boxX - boxWidth/2;
+                let rectY = boxY - boxHeight/2;
+
+                let baseColor = edge.customColor || getColorForName(edge.name);
+                if (!edge.isPositive) {
+                    baseColor = '#ff2a4d';
+                }
+                
+                ctx.fillStyle = 'rgba(10, 15, 25, 0.94)';
+                ctx.shadowColor = baseColor;
+                ctx.shadowBlur = 16 * labelScale;
+                
+                ctx.beginPath();
+                ctx.roundRect(rectX, rectY, boxWidth, boxHeight, 8 * labelScale);
+                ctx.fill();
+                
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = baseColor; 
+                ctx.lineWidth = 2.2 * labelScale;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff'; 
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                ctx.font = `bold ${fontSize1}px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial`;
+                ctx.fillText(line1, boxX, rectY + (boxHeight * 0.35));
+                
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = `${fontSize2}px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial`;
+                ctx.fillText(line2, boxX, rectY + (boxHeight * 0.72));
+            }
+
+            points.forEach((p, i) => {
+                if (i === hoverPoint) {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, POINT_RADIUS + 10, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(0, 255, 102, 0.35)';
+                    ctx.fill();
+                }
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, i === hoverPoint ? POINT_RADIUS + 3 : POINT_RADIUS, 0, Math.PI * 2);
+                ctx.fillStyle = '#00ff66'; 
+                ctx.shadowColor = '#00ff66';
+                ctx.shadowBlur = 15;
+                ctx.fill();
+                
+                ctx.strokeStyle = '#ffffff'; 
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            });
+
+            updateReport(edgeLengths);
+        }
+
+        function updateReport(edgeLengths) {
+            if (edgeLengths.length === 0) {
+                edgeListEl.innerHTML = '<div style="text-align:center; color:var(--text-3); padding: 20px; font-style: italic;">尚未繪製任何邊界</div>';
+                formulaSectionEl.innerHTML = '<div style="text-align:center; color:var(--text-3); padding: 20px; font-style: italic;">請先繪製多邊形</div>';
+                currentPerimeterGroups = [];
+                window.currentEdgeLengths = [];
+                window.currentGroupsData = {};
+                window.currentGrandTotal = 0;
+                calculatePM10();
+                return;
+            }
+
+            let listHtml = '';
+            edgeLengths.forEach((edge, index) => {
+                const valStr = edge.length !== 0 ? edge.length.toFixed(1) : '';
+                listHtml += `<div class="edge-item">
+                    <div class="edge-left">
+                        <span class="edge-num">${edge.symbol}</span>
+                        <input type="text" class="name-input" value="${edge.name}" onchange="updateName(${index}, this.value)" title="點擊修改名稱">
+                    </div>
+                    <div class="edge-right">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="color:var(--text-2); font-size:12.5px;">長度</span>
+                            <input type="number" class="length-input" value="${valStr}" placeholder="0.0" onchange="updateLength(${index}, this.value)" title="輸入真實長度 (公尺)">
+                            <span style="color:var(--primary); font-size:12.5px; font-weight:700;">m</span>
+                        </div>
+                    </div>
+                </div>`;
+            });
+            edgeListEl.innerHTML = listHtml;
+
+            let groups = {
+                "未設置圍籬": { items: [], sum: 0, names: new Set() },
+                "紐澤西護欄": { items: [], sum: 0, names: new Set() },
+                "高度 1.8m 及 1.8m 以上": { items: [], sum: 0, names: new Set() },
+                "高度 2.4m 及 2.4m 以上": { items: [], sum: 0, names: new Set() },
+                "其他自訂項目": { items: [], sum: 0, names: new Set() }
+            };
+
+            edgeLengths.forEach(edge => {
+                if (edge.length === 0) return;
+
+                const sign = edge.isPositive ? '' : '-';
+                let numStr = edge.length % 1 === 0 ? edge.length.toString() : edge.length.toFixed(1);
+                const valStr = `${edge.symbol}:${sign}${numStr}m`;
+                
+                const len = edge.isPositive ? edge.length : -edge.length;
+                const name = edge.name;
+
+                let targetGroup = "其他自訂項目";
+                if (name.includes('未設置')) targetGroup = "未設置圍籬";
+                else if (name.includes('紐澤西')) targetGroup = "紐澤西護欄";
+                else if (name.includes('1.8m')) targetGroup = "高度 1.8m 及 1.8m 以上";
+                else if (name.includes('2.4m')) targetGroup = "高度 2.4m 及 2.4m 以上";
+                else targetGroup = name.split('(')[0].trim() || "自訂項目";
+
+                if (!groups[targetGroup]) groups[targetGroup] = { items: [], sum: 0, names: new Set() };
+                groups[targetGroup].items.push(valStr);
+                groups[targetGroup].sum += len;
+                groups[targetGroup].names.add(name);
+            });
+
+            let formulaHtml = '';
+            let grandTotal = 0;
+
+            currentPerimeterGroups = [];
+
+            for (let title in groups) {
+                const group = groups[title];
+                if (group.items.length === 0) continue; 
+                
+                const formattedItems = group.items.map(item => {
+                    const parts = item.split(':');
+                    return `<span class="symbol-large">${parts[0]}</span>:${parts[1]}`;
+                });
+                
+                const str = formattedItems.join(' + ');
+                grandTotal += group.sum;
+
+                const nameArray = Array.from(group.names).map(n => n.trim());
+                let displayTitle = nameArray.length > 0 ? nameArray.join(' + ') : title;
+                
+                formulaHtml += `<div class="formula-block">
+                    <div class="formula-title">${displayTitle}：</div>
+                    <div class="formula-line">${str} = <span style="font-weight:700; color:var(--primary);">${formatSmartNumber(group.sum)}</span></div>
+                </div>`;
+            }
+
+            if (grandTotal > 0) {
+                const totalParts = Object.values(groups).filter(g => g.items.length > 0).map(g => formatSmartNumber(g.sum));
+                formulaHtml += `<div class="formula-block">
+                    <div class="formula-title">總周長：</div>
+                    <div class="formula-line formula-total">${totalParts.join(' + ')} = <span>${formatSmartNumber(grandTotal)}</span></div>
+                </div>`;
+
+                for (let title in groups) {
+                    const group = groups[title];
+                    if (group.items.length === 0) continue;
+
+                    const percentVal = (group.sum / grandTotal) * 100;
+                    const percent = percentVal.toFixed(2);
+                    let color = 'var(--text-2)';
+                    if (title.includes('未設置')) color = 'var(--danger)';
+                    else if (title.includes('天然屏障')) color = 'var(--primary)';
+                    else if (title.includes('紐澤西')) color = 'var(--warning)';
+                    else if (title.includes('1.8') || title.includes('2.4')) color = 'var(--primary-hover)';
+
+                    const nameArray = Array.from(group.names).map(n => n.trim());
+                    const displayTitle = nameArray.length > 0 ? nameArray.join(' + ') : title;
+
+                    currentPerimeterGroups.push({ title: title, displayTitle: displayTitle, percent: percentVal });
+
+                    let percentText = "";
+                    if (title === "未設置圍籬") {
+                        percentText = `本案申請替代未設置圍籬之區段長度為 ${formatSmartNumber(group.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = <b style="color:${color};">${percent}%</b>`;
+                    } else if (title === "紐澤西護欄") {
+                        percentText = `本案申請替代紐澤西護欄之區段長度為 ${formatSmartNumber(group.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = <b style="color:${color};">${percent}%</b>`;
+                    } else if (title.includes('高度')) {
+                        // 判斷是否為 1.8m 且設定為「不符合」
+                        if (title.includes('1.8') && !is18mCompliant) {
+                            percentText = `本案申請替代之區段［${displayTitle}］總長度為 ${formatSmartNumber(group.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = <b style="color:${color};">${percent}%</b>`;
+                        } else {
+                            percentText = `本案符合管理辦法規定之區段［${displayTitle}］總長度為 ${formatSmartNumber(group.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = <b style="color:${color};">${percent}%</b>`;
+                        }
+                    } else {
+                        percentText = `本案申請替代${displayTitle}之區段長度為 ${formatSmartNumber(group.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = <b style="color:${color};">${percent}%</b>`;
+                    }
+
+                    formulaHtml += `<div class="percent-line">${percentText}</div>`;
+                }
+            }
+
+            formulaSectionEl.innerHTML = formulaHtml;
+
+            window.currentEdgeLengths = edgeLengths;
+            window.currentGroupsData = groups;
+            window.currentGrandTotal = grandTotal;
+            
+            calculatePM10();
+        }
+
+        function updateTextPreview() {
+            if (!textPreviewEl) return;
+            const txt = generateWordText();
+            textPreviewEl.textContent = txt;
+            textPreviewEl.classList.toggle('empty', !txt || txt.trim() === '');
+        }
+
+        function copyPreviewText() {
+            if (!textPreviewEl) return;
+            const txt = textPreviewEl.textContent || '';
+
+            const done = () => {
+                const btns = document.querySelectorAll('.copy-preview-btn');
+                btns.forEach(btn => {
+                    const old = btn.innerText;
+                    btn.innerText = '✅ 已複製';
+                    setTimeout(() => { btn.innerText = old; }, 1600);
+                });
+            };
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(txt).then(done).catch(() => {
+                    fallbackCopy(txt) ? done() : alert('複製失敗，請手動選取文字後按 Ctrl+C');
+                });
+            } else {
+                fallbackCopy(txt) ? done() : alert('複製失敗，請手動選取文字後按 Ctrl+C');
+            }
+        }
+
+        function fallbackCopy(text) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return ok;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function generateWordText() {
+            const L = [];
+            const DLINE = '════════════════════════════════════════';
+            const SLINE = '────────────────────────────────────────';
+            const CN = ['一','二','三','四','五','六','七','八','九','十',
+                        '十一','十二','十三','十四','十五','十六','十七','十八','十九','二十'];
+            const num2Cn = n => CN[n - 1] || String(n);
+
+            const edges = window.currentEdgeLengths || [];
+            const groups = window.currentGroupsData || {};
+            const grandTotal = window.currentGrandTotal || 0;
+
+            const now = new Date();
+            const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+
+            L.push('【工程數量計算式】');
+            L.push(DLINE);
+            L.push(`製表日期：${dateStr}`);
+            L.push('');
+
+            if (edges.length === 0 || grandTotal <= 0) {
+                L.push('（尚未輸入任何邊界長度）');
+                L.push('');
+            } else {
+                L.push('各區段周長計算');
+                for (const title in groups) {
+                    const g = groups[title];
+                    if (!g || g.items.length === 0) continue;
+                    const nameArray = Array.from(g.names).map(n => n.trim());
+                    const displayTitle = nameArray.length > 0 ? nameArray.join(' + ') : title;
+                    const itemsStr = g.items.join(' + ');
+                    L.push(displayTitle);
+                    L.push(`    ${itemsStr} = ${formatSmartNumber(g.sum)}`);
+                }
+                L.push('');
+
+                const totalParts = [];
+                for (const title in groups) {
+                    if (groups[title] && groups[title].items.length > 0) {
+                        totalParts.push(formatSmartNumber(groups[title].sum));
+                    }
+                }
+                L.push('總周長');
+                L.push(`    ${totalParts.join(' + ')} = ${formatSmartNumber(grandTotal)}`);
+                L.push('');
+
+                L.push('區段比例');
+                for (const title in groups) {
+                    const g = groups[title];
+                    if (!g || g.items.length === 0) continue;
+                    const percent = ((g.sum / grandTotal) * 100).toFixed(2);
+                    const nameArray = Array.from(g.names).map(n => n.trim());
+                    const displayTitle = nameArray.length > 0 ? nameArray.join(' + ') : title;
+
+                    let txt = '';
+                    if (title === '未設置圍籬') {
+                        txt = `本案申請替代未設置圍籬之區段長度為 ${formatSmartNumber(g.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = ${percent}%`;
+                    } else if (title === '紐澤西護欄') {
+                        txt = `本案申請替代紐澤西護欄之區段長度為 ${formatSmartNumber(g.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = ${percent}%`;
+                    } else if (title.includes('高度')) {
+                        // 判斷是否為 1.8m 且設定為「不符合」
+                        if (title.includes('1.8') && !is18mCompliant) {
+                            txt = `本案申請替代之區段［${displayTitle}］總長度為 ${formatSmartNumber(g.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = ${percent}%`;
+                        } else {
+                            txt = `本案符合管理辦法規定之區段［${displayTitle}］總長度為 ${formatSmartNumber(g.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = ${percent}%`;
+                        }
+                    } else {
+                        txt = `本案申請替代${displayTitle}之區段長度為 ${formatSmartNumber(g.sum)} / 總周長為 ${formatSmartNumber(grandTotal)} = ${percent}%`;
+                    }
+                    L.push(`    ● ${txt}`);
+                }
+                L.push('');
+            }
+
+            const area = parseFloat(document.getElementById('pm10BaseArea').value) || 0;
+            const factor = parseFloat(document.getElementById('pm10Factor').value) || 0;
+            const ratio = parseFloat(document.getElementById('pm10Ratio').value) || 0;
+            const efficiency = parseFloat(document.getElementById('pm10Efficiency').value) || 0;
+
+            const typeSelEl = document.getElementById('pm10ProjectType');
+            const typeValue = typeSelEl.value;
+            const typeText = typeSelEl.options[typeSelEl.selectedIndex].text;
+            const pdata = pm10Data[typeValue] || {};
+            const divider = pdata.divider || 1000;
+            const factorUnit = pdata.factorUnit || '(kg/m²/月)';
+            const areaLabel = document.getElementById('pm10AreaLabel').innerText;
+            const areaUnitStr = document.getElementById('pm10AreaUnit').innerText;
+
+            const resultA = parseFloat(((area * factor * (ratio / 100) * (efficiency / 100)) / divider).toFixed(4));
+            const activeGroups = window.currentActiveGroups || [];
+
+            let totalB = 0, totalC = 0;
+            activeGroups.forEach(it => {
+                if (it.isB) totalB += it.calcResult;
+                if (it.isC) totalC += it.calcResult;
+            });
+            totalB = parseFloat(totalB.toFixed(4));
+            totalC = parseFloat(totalC.toFixed(4));
+            const resultD = parseFloat((resultA - totalB - totalC).toFixed(4));
+
+            const washFactor = 0.001226;
+            let washKmMonth = 0, washKmDay = 0;
+            if (resultD > 0) {
+                washKmMonth = resultD / washFactor;
+                washKmDay = washKmMonth / 30;
+            }
+
+            let dailyWash = washKmDay;
+            const washInputEl = document.getElementById('daily-wash-input');
+            if (washInputEl && washInputEl.value !== '') {
+                dailyWash = parseFloat(washInputEl.value) || 0;
+            }
+            const dailyKm = dailyWash;
+            const monthKm = dailyKm * 30;
+            const estReduction = monthKm * washFactor;
+            const compareText = estReduction >= resultD ? '大於等於' : '小於';
+
+            L.push(DLINE);
+            L.push('營建工程空氣污染防制設施管理辦法替代防制設施申請書');
+            L.push('附表 五：替代方案計算式');
+            L.push(DLINE);
+            L.push('');
+
+            L.push(`【${typeText} 替代方案計算式】`);
+            L.push('本工程原有防制措施為第一級甲種全阻隔式圍籬(高度 2.4 米)');
+            L.push(`本工程屬第一級${typeText}，PM₁₀排放量係數為 ${factor} ${factorUnit}`);
+            L.push('');
+
+            let step = 1;
+
+            L.push(`${num2Cn(step++)}、計算原防制設施削減量`);
+            L.push(`PM₁₀削減量(公噸/月) = ${areaLabel} × PM₁₀排放量係數${factorUnit} × 設置比例(%) × 防制效率(%)`);
+            L.push(`${resultA.toFixed(4)} (公噸/月) = ${area} ${areaUnitStr} × ${factor} ${factorUnit} × ${ratio} (%) × ${efficiency} (%)`);
+            L.push('');
+
+            activeGroups.forEach(item => {
+                // 公文報表中的標題統一：現有 or 替代，不再單獨針對 1.8m 特製文字
+                const titlePrefix = item.isB ? '現有防制設施削減量為' : '替代防制設施削減量為';
+
+                L.push(`${num2Cn(step++)}、${titlePrefix}［${item.group.displayTitle}］比例 ${item.group.percent.toFixed(2)}%`);
+                L.push(`PM₁₀削減量(公噸/月) = ${areaLabel} × PM₁₀排放量係數${factorUnit} × 設置比例(%) × 防制效率(%)`);
+                L.push(`${item.calcResult.toFixed(4)} (公噸/月) = ${area} ${areaUnitStr} × ${factor} ${factorUnit} × ${item.group.percent.toFixed(2)} (%) × ${item.eff} (%)`);
+                L.push('');
+            });
+
+            const formulaParts = [resultA.toFixed(4)];
+            activeGroups.forEach(item => formulaParts.push(item.calcResult.toFixed(4)));
+
+            L.push(`${num2Cn(step++)}、計算差異量：`);
+            L.push(`${formulaParts.join(' - ')} = ${resultD.toFixed(4)} (公噸/月)`);
+            L.push('');
+
+            L.push(`${num2Cn(step++)}、換算所需認養`);
+            L.push('洗掃長度(以認養洗掃路來補足之削減差異量)');
+            L.push('削減量(公噸/月) = 洗掃長度路段(公里/月) × 0.001226 (公噸/公里)');
+            L.push(`洗掃路段長度(公里/月) = ${resultD.toFixed(4)} 削減量(公噸/月) / 0.001226 (公噸/公里) = ${washKmMonth.toFixed(2)} (公里/月)`);
+            L.push(`${washKmMonth.toFixed(2)} (公里/月) / 30(天) = ${washKmDay.toFixed(2)} (公里/天)`);
+            L.push('');
+
+            L.push(SLINE);
+            L.push('第一階段其他營建工程抵認養替代方案申請：');
+            L.push('願以每天清洗路段長度為 ' + formatWashVal(dailyKm) + ' (公里/天)，'
+                + '擬認養道路雙向車道每次清洗 ' + formatWashVal(dailyKm) + ' (公里)，'
+                + '每日清洗 1 次，每日共計清洗 ' + formatWashVal(dailyKm) + ' (公里)，'
+                + '每月清洗總長度為 ' + formatWashVal(dailyKm) + ' (公里) * 30 (天) = ' + formatWashVal(monthKm) + ' (公里)，'
+                + formatWashVal(monthKm) + ' (公里) * 0.001226(公噸/公里) = 估計每月可削減 PM₁₀ 為 ' + estReduction.toFixed(4) + ' (公噸/月)，'
+                + compareText + '所需補足之 PM₁₀ 差異量 ' + resultD.toFixed(4) + ' (公噸/月)。');
+
+            return L.join('\n');
+        }
+
+        draw();
+        updatePM10UI();
+    </script>
+</body>
+</html>
